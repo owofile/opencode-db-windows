@@ -6,6 +6,13 @@
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue)](https://www.python.org/downloads/)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
+> **Windows fork.** This is a maintained fork of [VasilevNStas/opencode-db](https://github.com/VasilevNStas/opencode-db). The `windows` branch adds:
+> - **Native Windows support** — auto-forces UTF-8 console output, so you don't need `PYTHONIOENCODING` (the upstream CLI crashed on the `⚠️` migration banner / CJK session titles under the legacy GBK code page).
+> - **OpenCode 2.x v2-schema read fixes** — `export`, `digest` and `search` were returning empty: v2 moved the message `type` out of the JSON `data` blob into its own `session_message.type` column, and `search` only scanned the newest 150 rows. Both fixed (`store/v2.py`).
+> - **Session deletion guidance** — upstream still refuses `delete`/`prune` on v2 (no write support yet), so removals go through OpenCode itself: `opencode session delete <full-id>` (get full IDs via `list --json` — the table view truncates them).
+>
+> Read-only against your live OpenCode DB; no write path changed. See [Windows notes](#requirements) below.
+
 **OpenCode stores everything in a local SQLite database.** Every agent session, conversation, token usage, and cost is saved automatically. `opencode-db` is the CLI tool to work with that database — list sessions, export conversations to Markdown, track token costs, prune old data, and more.
 
 [Русская версия](docs/README.ru.md)

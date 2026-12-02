@@ -80,6 +80,16 @@ def main(argv=None) -> Any | Literal[0] | Literal[1]:
     """
     parser = build_parser()
 
+    # Windows: force UTF-8 stdout/stderr so console doesn't crash on ⚠️/CJK under
+    # the legacy GBK code page (PowerShell 5.1 / cmd default cp936).
+    if sys.platform == "win32":
+        for _stream in (sys.stdout, sys.stderr):
+            try:
+                _stream.reconfigure(encoding="utf-8")
+            except (AttributeError, ValueError):
+                pass
+
+
     if argv is None:
         argv = sys.argv[1:]
 

@@ -51,8 +51,9 @@ def _tool_output(state: dict[str, Any]) -> str:
     return ""
 
 
-def _parts_for_message(data: dict[str, Any]) -> list[dict[str, Any]]:
-    message_type = data.get("type")
+def _parts_for_message(data: dict[str, Any], msg_type: str | None = None) -> list[dict[str, Any]]:
+    # v2.2 schema: type is a separate DB column, not in data JSON; fallback to msg_type
+    message_type = data.get("type") or msg_type
     parts: list[dict[str, Any]] = []
 
     if message_type == "user":
@@ -193,8 +194,8 @@ def _parts_for_message(data: dict[str, Any]) -> list[dict[str, Any]]:
     return parts
 
 
-def _search_in_message(data: dict[str, Any], query_lower: str) -> tuple[bool, str]:
-    for part in _parts_for_message(data):
+def _search_in_message(data: dict[str, Any], query_lower: str, msg_type: str | None = None) -> tuple[bool, str]:
+    for part in _parts_for_message(data, msg_type):
         text = part.get("text")
         if isinstance(text, str) and query_lower in text.lower():
             return True, text[:200]
@@ -264,10 +265,10 @@ class V2Store(BaseStore):
         messages = []
         for row in self._rows(session_id):
             data = _load_json(row["data"])
-            parts = _parts_for_message(data)
+            message_type = row["type"]
+            parts = _parts_for_message(data, message_type)
             if not parts:
                 continue
-            message_type = data.get("type")
             role = "user" if message_type == "user" else "assistant"
             agent = data.get("agent") if role == "assistant" else None
             messages.append(
@@ -296,7 +297,7 @@ class V2Store(BaseStore):
                 "time_created": row["time_created"],
                 "time_updated": row["time_updated"],
                 "data": data,
-                "parts": _parts_for_message(data) if isinstance(data, dict) else [],
+                "parts": _parts_for_message(data, row["type"]) if isinstance(data, dict) else [],
             }
 
     def get_compaction_digests(self, session_id: str, limit: int | None = None):
@@ -342,7 +343,7 @@ class V2Store(BaseStore):
 
     def _count_parts(self, session_id: str | None = None) -> int:
         return sum(
-            len(_parts_for_message(_load_json(row["data"]))) for row in self._rows(session_id)
+            len(_parts_for_message(_load_json(row["data"]), row["type"])) for row in self._rows(session_id)
         )
 
     def get_message_count(self, session_id: str | None = None) -> int:
@@ -490,6 +491,11 @@ class V2Store(BaseStore):
     ):
         conditions = [f"type IN ({','.join('?' for _ in SEARCHABLE_TYPES)})"]
         params: list[Any] = list(SEARCHABLE_TYPES)
+        # v2.2 perf fix: LIKE filter in SQL so we don't rely on recent-N window.
+        # Escape %/_ so user query is treated literally (SQLite default ESCAPE '\').
+        safe_query = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        conditions.append("data LIKE ? ESCAPE '\\'")
+        params.append(f"%{safe_query}%")
         if session_id:
             conditions.append("session_id = ?")
             params.append(session_id)
@@ -509,7 +515,7 @@ class V2Store(BaseStore):
         results = []
         for row in rows:
             data = _load_json(row["data"])
-            found, snippet = _search_in_message(data, query_lower)
+            found, snippet = _search_in_message(data, query_lower, row["type"])
             if not found:
                 continue
             results.append(

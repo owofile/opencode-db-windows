@@ -31,8 +31,16 @@ opencode-db costs --total  # total token costs
 
 - Python 3.12+ — `opencode-db` refuses to start on older interpreters with a clear message (no cryptic `ImportError`)
 - OpenCode (must have been run at least once — the database is created automatically)
-- macOS / Linux
+- macOS / Linux / **Windows** (auto-forces UTF-8 console output on Windows, no `PYTHONIOENCODING` needed)
 - [`uv`](https://docs.astral.sh/uv/) — optional, but recommended for installing and running on systems whose default `python3` is older than 3.12
+
+> **Windows notes:**
+> - Pure Python stdlib + `sqlite3`, so read/query/export/search run natively. Install with `pip install --user opencode-db` (the launcher lands in `%APPDATA%\Python\Python3xx\Scripts`, add it to `PATH` or run `python -m opencode_db`).
+> - `opencode-db` auto-forces UTF-8 on Windows, so you don't need `PYTHONIOENCODING` (older versions crashed on the `⚠️` banner / CJK titles under the GBK code page).
+> - `health`/`vacuum` use `lsof`/`fuser` to report who holds the DB. These don't exist on Windows: `health` degrades gracefully to "unknown", and for `vacuum` pass `--skip-lock-check` when you're sure OpenCode is closed (`backup` is unaffected).
+> - The OpenCode v2 schema is read-only upstream; `delete`/`prune` are still refused. To remove sessions use OpenCode itself: `opencode session delete <full-id>` (note: `opencode-db list` truncates IDs in the table view — get full IDs via `list --json`).
+
+
 
 ### Database location
 
